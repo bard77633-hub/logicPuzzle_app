@@ -163,6 +163,25 @@
         },
         {
           id: 7,
+          title: "NANDで作るNOT回路",
+          description: "NANDゲートだけを使って、NOTゲートと同じ機能を持つ回路を作成してみましょう。ヒント：NANDゲートの2つの入力をつなげると…？",
+          inputs: ['A'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.NAND]: 1,
+            [GateType.AND]: 0,
+            [GateType.OR]: 0,
+            [GateType.NOT]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '0': [true],
+            '1': [false],
+          },
+        },
+        {
+          id: 8,
           title: "ド・モルガンの法則",
           description: "NANDゲートだけを使って、ANDゲートと同じ機能を持つ回路を作成してみましょう。",
           inputs: ['A', 'B'],
@@ -180,25 +199,6 @@
             '01': [false],
             '10': [false],
             '11': [true],
-          },
-        },
-        {
-          id: 8,
-          title: "NANDで作るNOT回路",
-          description: "NANDゲートだけを使って、NOTゲートと同じ機能を持つ回路を作成してみましょう。ヒント：NANDゲートの2つの入力をつなげると…？",
-          inputs: ['A'],
-          outputs: ['Z'],
-          availableGates: {
-            [GateType.NAND]: 1,
-            [GateType.AND]: 0,
-            [GateType.OR]: 0,
-            [GateType.NOT]: 0,
-            [GateType.NOR]: 0,
-            [GateType.XOR]: 0,
-          },
-          targetTruthTable: {
-            '0': [true],
-            '1': [false],
           },
         },
         {
