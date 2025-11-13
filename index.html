@@ -1,0 +1,1074 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Logic Circuit Puzzle</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://aistudiocdn.com/react@^19.2.0",
+          "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
+          "react/": "https://aistudiocdn.com/react@^19.2.0/"
+        }
+      }
+    </script>
+  <link rel="stylesheet" href="/index.css">
+</head>
+  <body class="bg-gray-900 text-white">
+    <div id="root"></div>
+    <script type="text/babel" data-type="module">
+      import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+      import ReactDOM from 'react-dom/client';
+
+      // --- From types.ts ---
+      const GateType = {
+        AND: 'AND',
+        OR: 'OR',
+        NOT: 'NOT',
+        NAND: 'NAND',
+        NOR: 'NOR',
+        XOR: 'XOR',
+      };
+
+      // --- From puzzles.ts ---
+      const PUZZLES = [
+        {
+          id: 1,
+          title: "インバータ（NOT）回路",
+          description: "入力信号を反転させる回路を作成します。入力AがONのとき出力はOFF、入力AがOFFのとき出力はONになります。",
+          inputs: ['A'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.NOT]: 1,
+            [GateType.AND]: 0,
+            [GateType.OR]: 0,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '0': [true],
+            '1': [false],
+          },
+        },
+        {
+          id: 2,
+          title: "NANDゲートを作ろう",
+          description: "入力AとBの両方がONのときにのみ、出力がOFFになる回路を作成します。ANDゲートとNOTゲートだけを使いましょう。",
+          inputs: ['A', 'B'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.AND]: 1,
+            [GateType.NOT]: 1,
+            [GateType.OR]: 0,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '00': [true],
+            '01': [true],
+            '10': [true],
+            '11': [false],
+          },
+        },
+        {
+          id: 3,
+          title: "NORゲートを作ろう",
+          description: "入力AとBのどちらかがONのときに、出力がOFFになる回路を作成します。ORゲートとNOTゲートだけを使いましょう。",
+          inputs: ['A', 'B'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.OR]: 1,
+            [GateType.NOT]: 1,
+            [GateType.AND]: 0,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '00': [true],
+            '01': [false],
+            '10': [false],
+            '11': [false],
+          },
+        },
+        {
+          id: 4,
+          title: "XORゲートを作ろう",
+          description: "入力のどちらか一方だけがONのときに、出力がONになる回路（排他的論理和）を作成します。",
+          inputs: ['A', 'B'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.AND]: 2,
+            [GateType.OR]: 1,
+            [GateType.NOT]: 2,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '00': [false],
+            '01': [true],
+            '10': [true],
+            '11': [false],
+          },
+        },
+        {
+          id: 5,
+          title: "半加算器（桁上がり）",
+          description: "2つの入力AとBを加算した結果の桁上がり（キャリーC）を出力する回路です。これはANDゲートと同じ動作になります。",
+          inputs: ['A', 'B'],
+          outputs: ['C'],
+          availableGates: {
+            [GateType.AND]: 1,
+            [GateType.OR]: 0,
+            [GateType.NOT]: 0,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '00': [false],
+            '01': [false],
+            '10': [false],
+            '11': [true],
+          },
+        },
+        {
+          id: 6,
+          title: "半加算器（和と桁上がり）",
+          description: "2つの入力AとBを加算した結果の和(S)と桁上がり(C)をそれぞれ出力する回路を作成してください。",
+          inputs: ['A', 'B'],
+          outputs: ['S', 'C'],
+          availableGates: {
+            [GateType.XOR]: 1,
+            [GateType.AND]: 1,
+            [GateType.OR]: 0,
+            [GateType.NOT]: 0,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+          },
+          targetTruthTable: {
+            '00': [false, false],
+            '01': [true, false],
+            '10': [true, false],
+            '11': [false, true],
+          },
+        },
+        {
+          id: 7,
+          title: "ド・モルガンの法則",
+          description: "NANDゲートだけを使って、ANDゲートと同じ機能を持つ回路を作成してみましょう。",
+          inputs: ['A', 'B'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.NAND]: 2,
+            [GateType.AND]: 0,
+            [GateType.OR]: 0,
+            [GateType.NOT]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '00': [false],
+            '01': [false],
+            '10': [false],
+            '11': [true],
+          },
+        },
+        {
+          id: 8,
+          title: "NANDで作るNOT回路",
+          description: "NANDゲートだけを使って、NOTゲートと同じ機能を持つ回路を作成してみましょう。ヒント：NANDゲートの2つの入力をつなげると…？",
+          inputs: ['A'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.NAND]: 1,
+            [GateType.AND]: 0,
+            [GateType.OR]: 0,
+            [GateType.NOT]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '0': [true],
+            '1': [false],
+          },
+        },
+        {
+          id: 9,
+          title: "全加算器（和）",
+          description: "3つの入力A, B, Cin（下位からの桁上がり）を加算した結果の和（S）を出力する回路です。ヒント：XORを2つ使います。",
+          inputs: ['A', 'B', 'Cin'],
+          outputs: ['S'],
+          availableGates: {
+            [GateType.XOR]: 2,
+            [GateType.AND]: 0,
+            [GateType.OR]: 0,
+            [GateType.NOT]: 0,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+          },
+          targetTruthTable: {
+            '000': [false],
+            '001': [true],
+            '010': [true],
+            '011': [false],
+            '100': [true],
+            '101': [false],
+            '110': [false],
+            '111': [true],
+          },
+        },
+        {
+          id: 10,
+          title: "全加算器（桁上がり）",
+          description: "3つの入力A, B, Cinを加算した結果の桁上がり（Cout）を出力する回路です。",
+          inputs: ['A', 'B', 'Cin'],
+          outputs: ['Cout'],
+          availableGates: {
+            [GateType.AND]: 2,
+            [GateType.OR]: 1,
+            [GateType.XOR]: 1,
+            [GateType.NOT]: 0,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+          },
+          targetTruthTable: {
+            '000': [false],
+            '001': [false],
+            '010': [false],
+            '011': [true],
+            '100': [false],
+            '101': [true],
+            '110': [true],
+            '111': [true],
+          },
+        },
+        {
+          id: 11,
+          title: "NANDで作るOR回路",
+          description: "NANDゲートだけを使って、ORゲートと同じ機能を持つ回路を作成してみましょう。ド・モルガンの法則を応用します。(A OR B) = NOT((NOT A) AND (NOT B))",
+          inputs: ['A', 'B'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.NAND]: 3,
+            [GateType.AND]: 0,
+            [GateType.OR]: 0,
+            [GateType.NOT]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '00': [false],
+            '01': [true],
+            '10': [true],
+            '11': [true],
+          },
+        },
+        {
+          id: 12,
+          title: "セレクタ（MUX）回路",
+          description: "選択信号Sによって、2つの入力AとBのどちらかを出力Zに送る回路（マルチプレクサ）を作成します。SがOFFならAを、SがONならBを選択します。",
+          inputs: ['S', 'A', 'B'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.AND]: 2,
+            [GateType.OR]: 1,
+            [GateType.NOT]: 1,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+            [GateType.XOR]: 0,
+          },
+          targetTruthTable: {
+            '000': [false],
+            '001': [false],
+            '010': [true],
+            '011': [true],
+            '100': [false],
+            '101': [true],
+            '110': [false],
+            '111': [true],
+          },
+        },
+        {
+          id: 13,
+          title: "隠しステージ1：2ビット比較回路",
+          description: "2つの2ビットの数 A(A1, A0) と B(B1, B0) が等しい時にだけ出力ZがONになる回路を作ってください。ヒント：各ビットが等しいかどうかはXNORゲート（XOR+NOT）で判定できます。",
+          inputs: ['A1', 'A0', 'B1', 'B0'],
+          outputs: ['Z'],
+          availableGates: {
+            [GateType.XOR]: 2,
+            [GateType.NOT]: 2,
+            [GateType.AND]: 1,
+            [GateType.OR]: 0,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+          },
+          targetTruthTable: {
+            '0000': [true], '0001': [false], '0010': [false], '0011': [false],
+            '0100': [false], '0101': [true], '0110': [false], '0111': [false],
+            '1000': [false], '1001': [false], '1010': [true], '1011': [false],
+            '1100': [false], '1101': [false], '1110': [false], '1111': [true],
+          },
+        },
+        {
+          id: 14,
+          title: "隠しステージ2：2ビット加算器",
+          description: "2つの2ビットの数 A(A1, A0) と B(B1, B0) を足し算した結果、桁上がりが発生した場合にCoutがONになる回路を作ってください。半加算器と全加算器の組み合わせで実現できます。",
+          inputs: ['A1', 'A0', 'B1', 'B0'],
+          outputs: ['Cout'],
+          availableGates: {
+            [GateType.AND]: 3,
+            [GateType.OR]: 1,
+            [GateType.XOR]: 1,
+            [GateType.NOT]: 0,
+            [GateType.NAND]: 0,
+            [GateType.NOR]: 0,
+          },
+          targetTruthTable: {
+            '0000': [false], '0001': [false], '0010': [false], '0011': [false],
+            '0100': [false], '0101': [false], '0110': [false], '0111': [true],
+            '1000': [false], '1001': [false], '1010': [false], '1011': [true],
+            '1100': [false], '1101': [true], '1110': [true], '1111': [true],
+          },
+        }
+      ];
+
+      // --- From services/logicSimulator.ts ---
+      const performGateLogic = (type, inputs) => {
+        switch (type) {
+          case GateType.AND:
+            return inputs.every(v => v);
+          case GateType.OR:
+            return inputs.some(v => v);
+          case GateType.NOT:
+            return !inputs[0];
+          case GateType.NAND:
+            return !inputs.every(v => v);
+          case GateType.NOR:
+            return !inputs.some(v => v);
+          case GateType.XOR: {
+            let trueCount = 0;
+            for (const input of inputs) {
+              if (input) {
+                trueCount++;
+              }
+            }
+            return trueCount % 2 === 1;
+          }
+          default:
+            return false;
+        }
+      };
+
+      const getNodeInputCount = (node) => {
+        if (node.type === 'GATE') {
+          if (node.gateType === GateType.NOT) return 1;
+          return 2;
+        }
+        if (node.type === 'OUTPUT') return 1;
+        return 0;
+      };
+      
+      const propagateSignal = (circuit, initialValues) => {
+        const nodeValues = new Map(initialValues);
+        const nodesToProcess = circuit.nodes.filter(n => !initialValues.has(n.id));
+        let iterations = 0;
+        const maxIterations = circuit.nodes.length * 2;
+
+        while(nodesToProcess.length > 0 && iterations < maxIterations) {
+            let processedInThisLoop = false;
+            for(let k=nodesToProcess.length-1; k>=0; k--){
+                const node = nodesToProcess[k];
+                if (nodeValues.has(node.id)) continue;
+
+                const requiredInputs = getNodeInputCount(node);
+                const inputConnections = circuit.connections.filter(c => c.to.nodeId === node.id);
+
+                if (inputConnections.length < requiredInputs) {
+                    continue; 
+                }
+
+                const inputs = [];
+                let allInputsAvailable = true;
+                
+                inputConnections.sort((a,b) => a.to.portIndex - b.to.portIndex);
+
+                for (const conn of inputConnections) {
+                    const fromNodeOutputs = nodeValues.get(conn.from.nodeId);
+                    if (fromNodeOutputs === undefined || fromNodeOutputs[conn.from.portIndex] === undefined) {
+                        allInputsAvailable = false;
+                        break;
+                    }
+                    inputs.push(fromNodeOutputs[conn.from.portIndex]);
+                }
+
+                if (allInputsAvailable) {
+                     if (node.type === 'GATE') {
+                        const output = performGateLogic(node.gateType, inputs);
+                        nodeValues.set(node.id, [output]);
+                    } else if (node.type === 'OUTPUT') {
+                        nodeValues.set(node.id, [inputs[0]]);
+                    }
+                    nodesToProcess.splice(k, 1);
+                    processedInThisLoop = true;
+                }
+            }
+            if(!processedInThisLoop) {
+                for(const node of nodesToProcess) {
+                    if(!nodeValues.has(node.id)){
+                        nodeValues.set(node.id, []);
+                    }
+                }
+                return { nodeValues, error: "Circuit is incomplete or has a loop." };
+            }
+            iterations++;
+        }
+
+        return { nodeValues };
+    };
+
+      const evaluateCircuit = (circuit, inputNodeIds, outputNodeIds) => {
+        const truthTable = {};
+        const numInputs = inputNodeIds.length;
+        const totalCombinations = 1 << numInputs; 
+
+        for (let i = 0; i < totalCombinations; i++) {
+          let combinationString = "";
+          const initialValues = new Map();
+          
+          const tempCircuit = {
+            ...circuit,
+            nodes: circuit.nodes.map(n => {
+              if (n.type === 'INPUT') return {...n, value: false};
+              return n;
+            })
+          };
+          
+          for (let j = 0; j < numInputs; j++) {
+            const val = !!((i >> (numInputs - 1 - j)) & 1);
+            combinationString += val ? '1' : '0';
+            const nodeId = inputNodeIds[j];
+            initialValues.set(nodeId, [val]);
+          }
+          
+          const { nodeValues, error } = propagateSignal(tempCircuit, initialValues);
+          
+          const outputValues = [];
+          for (const outputId of outputNodeIds) {
+            const outputValue = nodeValues.get(outputId);
+            if (error || outputValue === undefined || outputValue[0] === undefined) {
+               return { error: "回路が不完全か、ループしています。出力を決定できませんでした。" };
+            }
+            outputValues.push(outputValue[0]);
+          }
+          truthTable[combinationString] = outputValues;
+        }
+        return { truthTable };
+      };
+
+      // --- From components/Gate.tsx ---
+      const Gate = ({ type }) => {
+        const gateStyles = {
+          fill: "#1F2937",
+          stroke: "#60A5FA",
+          strokeWidth: 2
+        };
+        switch (type) {
+          case GateType.AND:
+            return (
+              <g>
+                <path d="M 0 0 H 30 A 20 20 0 0 1 30 40 H 0 Z" {...gateStyles} />
+              </g>
+            );
+          case GateType.OR:
+            return (
+              <g>
+                <path d="M 0 0 C 15 10, 15 30, 0 40 Q 20 40, 40 20 Q 20 0, 0 0 Z" {...gateStyles} />
+              </g>
+            );
+          case GateType.NOT:
+            return (
+              <g>
+                <path d="M 0 0 L 40 20 L 0 40 Z" {...gateStyles} />
+                <circle cx="45" cy="20" r="5" {...gateStyles} />
+              </g>
+            );
+          case GateType.NAND:
+            return (
+              <g>
+                <path d="M 0 0 H 30 A 20 20 0 0 1 30 40 H 0 Z" {...gateStyles} />
+                <circle cx="55" cy="20" r="5" {...gateStyles} />
+              </g>
+            );
+          case GateType.NOR:
+            return (
+              <g>
+                <path d="M 0 0 C 15 10, 15 30, 0 40 Q 20 40, 40 20 Q 20 0, 0 0 Z" {...gateStyles} />
+                <circle cx="45" cy="20" r="5" {...gateStyles} />
+              </g>
+            );
+          case GateType.XOR:
+            return (
+              <g>
+                <path d="M 5 0 C 20 10, 20 30, 5 40 Q 25 40, 45 20 Q 25 0, 5 0 Z" {...gateStyles} />
+                <path d="M 0 0 C 15 10, 15 30, 0 40" fill="none" stroke={gateStyles.stroke} strokeWidth={gateStyles.strokeWidth} />
+              </g>
+            );
+          default:
+            return null;
+        }
+      };
+
+      // --- From components/Palette.tsx ---
+      const Palette = ({ availableGates, usedGates, onAddGate }) => {
+        return (
+          <div>
+            <h2 className="text-lg font-semibold border-b border-gray-700 pb-2 mb-2 text-cyan-300">ゲートパレット</h2>
+            <div className="grid grid-cols-2 gap-4">
+              {Object.entries(availableGates)
+                .filter(([, count]) => count > 0)
+                .map(([type, count]) => {
+                  const gateType = type;
+                  const isDepleted = usedGates[gateType] >= count;
+                  return (
+                    <button
+                      key={gateType}
+                      onClick={() => onAddGate(gateType)}
+                      disabled={isDepleted}
+                      className={`flex flex-col items-center justify-center p-2 rounded-lg transition-colors ${isDepleted ? 'bg-gray-800 opacity-50 cursor-not-allowed' : 'bg-gray-700 hover:bg-gray-600'}`}
+                    >
+                      <div className="w-10 h-8">
+                        <svg viewBox="0 0 60 40" preserveAspectRatio="xMidYMid meet">
+                          <Gate type={gateType} />
+                        </svg>
+                      </div>
+                      <span className="text-xs mt-1">{gateType}</span>
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        );
+      };
+
+      // --- From components/Canvas.tsx ---
+      const getNodeDimensions = (node) => {
+        if (node.type === 'INPUT' || node.type === 'OUTPUT') {
+          return { width: 80, height: 40 };
+        }
+        if (node.type === 'GATE') {
+          return { width: 60, height: 40 };
+        }
+        return { width: 0, height: 0 };
+      };
+
+      const getNodePortPositions = (node) => {
+        const { width, height } = getNodeDimensions(node);
+        const { x, y } = node.position;
+
+        if (node.type === 'INPUT') {
+          return { inputs: [], outputs: [{ x: x + width, y: y + height / 2 }] };
+        }
+        if (node.type === 'OUTPUT') {
+          return { inputs: [{ x, y: y + height / 2 }], outputs: [] };
+        }
+        if (node.type === 'GATE') {
+          const gateNode = node;
+          if (gateNode.gateType === GateType.NOT) {
+            return {
+              inputs: [{ x, y: y + height / 2 }],
+              outputs: [{ x: x + width, y: y + height / 2 }],
+            };
+          }
+          return {
+            inputs: [
+              { x, y: y + height / 4 },
+              { x, y: y + (3 * height) / 4 },
+            ],
+            outputs: [{ x: x + width, y: y + height / 2 }],
+          };
+        }
+        return { inputs: [], outputs: [] };
+      };
+
+      const Canvas = ({ circuit, setCircuit, liveValues, onToggleInput }) => {
+        const svgRef = useRef(null);
+        const [draggingNode, setDraggingNode] = useState(null);
+        const [connecting, setConnecting] = useState(null);
+
+        const portPositions = useMemo(() => {
+          const positions = new Map();
+          circuit.nodes.forEach(node => {
+            positions.set(node.id, getNodePortPositions(node));
+          });
+          return positions;
+        }, [circuit.nodes]);
+
+        const getSVGPoint = useCallback((e) => {
+          if (!svgRef.current) return { x: 0, y: 0 };
+          const pt = svgRef.current.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const screenCTM = svgRef.current.getScreenCTM();
+          if (screenCTM) {
+            return pt.matrixTransform(screenCTM.inverse());
+          }
+          return pt;
+        }, []);
+
+        const handleMouseDownOnNode = (e, nodeId) => {
+          e.stopPropagation();
+          const node = circuit.nodes.find(n => n.id === nodeId);
+          if (node?.type === 'INPUT') {
+            onToggleInput(nodeId);
+            return;
+          }
+          if (node) {
+            const point = getSVGPoint(e);
+            setDraggingNode({ id: nodeId, offset: { x: point.x - node.position.x, y: point.y - node.position.y } });
+          }
+        };
+
+        const handleMouseDownOnPort = (e, nodeId, portIndex, isOutput) => {
+          e.stopPropagation();
+          if (isOutput) {
+            const fromPos = portPositions.get(nodeId)?.outputs[portIndex];
+            if (fromPos) {
+              setConnecting({ from: { nodeId, portIndex }, toPos: fromPos });
+            }
+          }
+        };
+
+        const handleMouseMove = (e) => {
+          const point = getSVGPoint(e);
+          if (draggingNode) {
+            setCircuit(prev => ({
+              ...prev,
+              nodes: prev.nodes.map(n =>
+                n.id === draggingNode.id ? { ...n, position: { x: point.x - draggingNode.offset.x, y: point.y - draggingNode.offset.y } } : n
+              ),
+            }));
+          }
+          if (connecting) {
+            setConnecting(prev => prev ? { ...prev, toPos: point } : null);
+          }
+        };
+
+        const handleMouseUp = (e) => {
+          if (draggingNode) {
+            setDraggingNode(null);
+          }
+          if (connecting) {
+            const point = getSVGPoint(e);
+            let droppedOnPort = false;
+            for (const [nodeId, ports] of portPositions.entries()) {
+              for (let i = 0; i < ports.inputs.length; i++) {
+                const p = ports.inputs[i];
+                const dist = Math.sqrt(Math.pow(p.x - point.x, 2) + Math.pow(p.y - point.y, 2));
+                if (dist < 10) {
+                  if (connecting.from.nodeId !== nodeId) {
+                    setCircuit(prev => {
+                      const connectionsWithoutOld = prev.connections.filter(
+                        c => !(c.to.nodeId === nodeId && c.to.portIndex === i)
+                      );
+                      const newConnection = { 
+                        id: crypto.randomUUID(), 
+                        from: connecting.from, 
+                        to: { nodeId, portIndex: i } 
+                      };
+                      return {
+                        ...prev,
+                        connections: [...connectionsWithoutOld, newConnection]
+                      };
+                    });
+                  }
+                  droppedOnPort = true;
+                  break;
+                }
+              }
+              if (droppedOnPort) break;
+            }
+            setConnecting(null);
+          }
+        };
+        
+        const handleRightClickOnConnection = (e, connectionId) => {
+            e.preventDefault();
+            setCircuit(prev => ({
+                ...prev,
+                connections: prev.connections.filter(c => c.id !== connectionId)
+            }));
+        };
+        
+        const handleRightClickOnNode = (e, nodeId) => {
+            e.preventDefault();
+            const node = circuit.nodes.find(n => n.id === nodeId);
+            if (node && (node.type === 'GATE')) {
+                setCircuit(prev => ({
+                    nodes: prev.nodes.filter(n => n.id !== nodeId),
+                    connections: prev.connections.filter(c => c.from.nodeId !== nodeId && c.to.nodeId !== nodeId)
+                }));
+            }
+        };
+
+        return (
+          <svg
+            ref={svgRef}
+            className="w-full h-full bg-gray-800 cursor-default"
+            onMouseMove={handleMouseMove}
+            onMouseUp={handleMouseUp}
+            onMouseLeave={() => { setDraggingNode(null); setConnecting(null); }}
+          >
+            <defs>
+              <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                <circle cx="1" cy="1" r="1" fill="rgba(107, 114, 128, 0.3)" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#grid)" />
+
+            {circuit.connections.map(conn => {
+              const fromPos = portPositions.get(conn.from.nodeId)?.outputs[conn.from.portIndex];
+              const toPos = portPositions.get(conn.to.nodeId)?.inputs[conn.to.portIndex];
+              if (!fromPos || !toPos) return null;
+
+              const fromValue = liveValues.get(conn.from.nodeId)?.[conn.from.portIndex] ?? false;
+              const strokeColor = fromValue ? '#34D399' : '#60A5FA';
+
+              const d = `M ${fromPos.x} ${fromPos.y} C ${fromPos.x + 50} ${fromPos.y}, ${toPos.x - 50} ${toPos.y}, ${toPos.x} ${toPos.y}`;
+              return (
+                <g key={conn.id} onContextMenu={(e) => handleRightClickOnConnection(e, conn.id)}>
+                  <path d={d} stroke="rgba(156, 163, 175, 0.3)" strokeWidth="6" fill="none" />
+                  <path d={d} stroke={strokeColor} strokeWidth="2" fill="none" className="hover:stroke-red-500 cursor-pointer transition-all" />
+                </g>
+              );
+            })}
+            {connecting && (
+              <path d={`M ${portPositions.get(connecting.from.nodeId)?.outputs[connecting.from.portIndex].x} ${portPositions.get(connecting.from.nodeId)?.outputs[connecting.from.portIndex].y} L ${connecting.toPos.x} ${connecting.toPos.y}`} stroke="#FBBF24" strokeWidth="2" strokeDasharray="5,5" fill="none" />
+            )}
+
+            {circuit.nodes.map(node => {
+              const { width, height } = getNodeDimensions(node);
+              const { inputs, outputs } = portPositions.get(node.id) || { inputs: [], outputs: [] };
+              const isGate = node.type === 'GATE';
+              const nodeCursor = node.type === 'INPUT' ? 'cursor-pointer' : isGate ? 'cursor-move' : 'cursor-default';
+
+              return (
+                <g key={node.id} transform={`translate(${node.position.x}, ${node.position.y})`} onMouseDown={(e) => handleMouseDownOnNode(e, node.id)} onContextMenu={(e) => handleRightClickOnNode(e, node.id)} className={nodeCursor}>
+                  {node.type === 'INPUT' || node.type === 'OUTPUT' ? (
+                    (() => {
+                      let nodeValue;
+                      let isInput = false;
+                      if (node.type === 'INPUT') {
+                        nodeValue = node.value;
+                        isInput = true;
+                      } else {
+                        nodeValue = liveValues.get(node.id)?.[0];
+                      }
+                      const fill = nodeValue ? '#10B981' : '#1F2937';
+                      const textValue = nodeValue === undefined ? '?' : nodeValue ? '1' : '0';
+                      return (
+                        <>
+                          <rect width={width} height={height} rx="4" ry="4" fill={fill} stroke="#4B5563" className="transition-colors" />
+                          <text x={width / 2} y={height / 2} textAnchor="middle" dy=".3em" fill="#D1D5DB" className="select-none font-mono">
+                            {`${node.label} (${textValue})`}
+                          </text>
+                        </>
+                      );
+                    })()
+                  ) : (
+                    <Gate type={node.gateType} />
+                  )}
+                  {inputs.map((pos, i) => (
+                    <circle key={`in-${i}`} cx={pos.x - node.position.x} cy={pos.y - node.position.y} r="5" fill="#4B5563" stroke="#9CA3AF" className="cursor-crosshair" onMouseDown={(e) => e.stopPropagation()} onMouseUp={(e) => handleMouseUp(e)} />
+                  ))}
+                  {outputs.map((pos, i) => (
+                    <circle key={`out-${i}`} cx={pos.x - node.position.x} cy={pos.y - node.position.y} r="5" fill="#4B5563" stroke="#9CA3AF" className="cursor-crosshair" onMouseDown={(e) => handleMouseDownOnPort(e, node.id, i, true)} />
+                  ))}
+                </g>
+              );
+            })}
+          </svg>
+        );
+      };
+
+      // --- From App.tsx ---
+      const App = () => {
+        const [puzzles] = useState(PUZZLES);
+        const [currentPuzzleIndex, setCurrentPuzzleIndex] = useState(0);
+        const [circuit, setCircuit] = useState({ nodes: [], connections: [] });
+        const [liveValues, setLiveValues] = useState(new Map());
+        const [feedback, setFeedback] = useState(null);
+        const [clearedPuzzles, setClearedPuzzles] = useState(new Set());
+        const [isClient, setIsClient] = useState(false);
+
+        useEffect(() => {
+          setIsClient(true);
+          const savedProgress = localStorage.getItem('logicPuzzleProgress');
+          if (savedProgress) {
+            setClearedPuzzles(new Set(JSON.parse(savedProgress)));
+          }
+        }, []);
+        
+        useEffect(() => {
+          if(isClient){
+            localStorage.setItem('logicPuzzleProgress', JSON.stringify(Array.from(clearedPuzzles)));
+          }
+        }, [clearedPuzzles, isClient]);
+
+        const currentPuzzle = puzzles[currentPuzzleIndex];
+
+        const MAIN_PUZZLE_COUNT = 12;
+
+        const allMainPuzzlesCleared = useMemo(() => {
+          for (let i = 1; i <= MAIN_PUZZLE_COUNT; i++) {
+            if (!clearedPuzzles.has(i)) {
+              return false;
+            }
+          }
+          return true;
+        }, [clearedPuzzles]);
+
+        const visiblePuzzles = useMemo(() => {
+          if (allMainPuzzlesCleared) {
+            return puzzles;
+          }
+          return puzzles.slice(0, MAIN_PUZZLE_COUNT);
+        }, [puzzles, allMainPuzzlesCleared]);
+
+
+        const setupInitialCircuit = useCallback(() => {
+          const inputNodes = currentPuzzle.inputs.map((label, index) => ({
+            id: `input-${label}`,
+            type: 'INPUT',
+            label: label,
+            position: { x: 50, y: 100 + index * 100 },
+            value: false,
+          }));
+
+          const outputNodes = currentPuzzle.outputs.map((label, index) => ({
+            id: `output-${label}`,
+            type: 'OUTPUT',
+            label: label,
+            position: { x: 750, y: 150 + index * 100 },
+          }));
+
+          setCircuit({ nodes: [...inputNodes, ...outputNodes], connections: [] });
+          setFeedback(null);
+        }, [currentPuzzle]);
+
+        useEffect(() => {
+          setupInitialCircuit();
+        }, [currentPuzzleIndex, setupInitialCircuit]);
+        
+        useEffect(() => {
+          const initialValues = new Map();
+          circuit.nodes.forEach(node => {
+            if (node.type === 'INPUT') {
+              initialValues.set(node.id, [node.value]);
+            }
+          });
+          const result = propagateSignal(circuit, initialValues);
+          setLiveValues(result.nodeValues);
+        }, [circuit]);
+
+        const usedGates = useMemo(() => {
+          const counts = {};
+          for (const type of Object.values(GateType)) {
+            counts[type] = 0;
+          }
+          circuit.nodes.forEach(node => {
+            if (node.type === 'GATE') {
+              const gateNode = node;
+              if (counts[gateNode.gateType] !== undefined) {
+                counts[gateNode.gateType]++;
+              }
+            }
+          });
+          return counts;
+        }, [circuit.nodes]);
+
+        const handleAddGate = (gateType) => {
+          const newGate = {
+            id: crypto.randomUUID(),
+            type: 'GATE',
+            gateType,
+            position: { x: 300, y: 150 + Math.random() * 100 },
+          };
+          setCircuit(prev => ({ ...prev, nodes: [...prev.nodes, newGate] }));
+        };
+
+        const handleToggleInput = (nodeId) => {
+          setCircuit(prev => ({
+            ...prev,
+            nodes: prev.nodes.map(node => {
+              if (node.id === nodeId && node.type === 'INPUT') {
+                return { ...node, value: !node.value };
+              }
+              return node;
+            })
+          }));
+        };
+
+        const handleCheckAnswer = () => {
+          for (const gateType of Object.keys(currentPuzzle.availableGates)) {
+            if (usedGates[gateType] > currentPuzzle.availableGates[gateType]) {
+              setFeedback({ type: 'error', message: `「${gateType}」ゲートが多すぎます。最大: ${currentPuzzle.availableGates[gateType]}` });
+              return;
+            }
+          }
+
+          const inputIds = currentPuzzle.inputs.map(label => `input-${label}`);
+          const outputIds = currentPuzzle.outputs.map(label => `output-${label}`);
+          const result = evaluateCircuit(circuit, inputIds, outputIds);
+
+          if ("error" in result) {
+            setFeedback({ type: 'error', message: result.error });
+            return;
+          }
+
+          const userTruthTable = result.truthTable;
+          const targetTruthTable = currentPuzzle.targetTruthTable;
+          
+          let isCorrect = true;
+          if (Object.keys(userTruthTable).length !== Object.keys(targetTruthTable).length) {
+            isCorrect = false;
+          } else {
+            for (const key in targetTruthTable) {
+              if (!userTruthTable[key] || userTruthTable[key].length !== targetTruthTable[key].length) {
+                  isCorrect = false;
+                  break;
+              }
+              for (let i = 0; i < targetTruthTable[key].length; i++) {
+                  if (userTruthTable[key][i] !== targetTruthTable[key][i]) {
+                      isCorrect = false;
+                      break;
+                  }
+              }
+              if (!isCorrect) break;
+            }
+          }
+
+          if (isCorrect) {
+            setFeedback({ type: 'success', message: 'おめでとうございます！正解です。' });
+            setClearedPuzzles(prev => new Set(prev).add(currentPuzzle.id));
+          } else {
+            setFeedback({ type: 'error', message: '回路が真理値表と一致しません。再挑戦してください！' });
+          }
+        };
+        
+        const handleNextPuzzle = () => {
+          if (currentPuzzleIndex < puzzles.length - 1) {
+            setCurrentPuzzleIndex(prev => prev + 1);
+          } else {
+            setFeedback({ type: 'success', message: '全てのパズルをクリアしました！' });
+          }
+        };
+        
+        if (!isClient) {
+          return null; 
+        }
+
+        return (
+          <div className="flex flex-col h-screen bg-gray-800 text-gray-100 font-sans">
+            <header className="bg-gray-900 p-4 shadow-md z-10">
+              <h1 className="text-2xl font-bold text-cyan-400">論理回路パズル - ステージ {currentPuzzle.id}</h1>
+              <p className="text-gray-400">{currentPuzzle.title}</p>
+            </header>
+            <div className="flex flex-1 overflow-hidden">
+              <aside className="w-64 bg-gray-900 p-4 flex flex-col space-y-6 overflow-y-auto">
+                <div>
+                  <h2 className="text-lg font-semibold border-b border-gray-700 pb-2 mb-2 text-cyan-300">ステージ選択</h2>
+                  <div className="flex flex-wrap gap-2">
+                    {visiblePuzzles.map((puzzle) => {
+                      const originalIndex = puzzles.findIndex(p => p.id === puzzle.id);
+                      return (
+                        <button
+                          key={puzzle.id}
+                          onClick={() => setCurrentPuzzleIndex(originalIndex)}
+                          className={`w-10 h-10 rounded flex items-center justify-center font-bold transition-all
+                            ${originalIndex === currentPuzzleIndex 
+                              ? 'bg-cyan-500 text-white ring-2 ring-cyan-300' 
+                              : clearedPuzzles.has(puzzle.id) 
+                                ? 'bg-green-600 hover:bg-green-500 text-white' 
+                                : 'bg-gray-700 hover:bg-gray-600'
+                            }
+                            ${puzzle.id > MAIN_PUZZLE_COUNT ? 'border-2 border-yellow-400' : ''}
+                          `}
+                          title={puzzle.title}
+                        >
+                          {puzzle.id > MAIN_PUZZLE_COUNT ? '★' : puzzle.id}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold border-b border-gray-700 pb-2 mb-2 text-cyan-300">お題</h2>
+                  <p className="text-sm text-gray-300">{currentPuzzle.description}</p>
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold border-b border-gray-700 pb-2 mb-2 text-cyan-300">使用可能なゲート</h2>
+                  <div className="space-y-2">
+                    {Object.entries(currentPuzzle.availableGates).map(([gate, count]) => (
+                      <div key={gate} className="flex justify-between items-center text-sm">
+                        <span>{gate}</span>
+                        <span className={`font-mono px-2 py-0.5 rounded ${usedGates[gate] > count ? 'bg-red-500 text-white' : 'bg-gray-700'}`}>
+                          {usedGates[gate]}/{count}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <Palette availableGates={currentPuzzle.availableGates} onAddGate={handleAddGate} usedGates={usedGates} />
+              </aside>
+              <main className="flex-1 flex flex-col relative">
+                <Canvas 
+                  circuit={circuit} 
+                  setCircuit={setCircuit} 
+                  liveValues={liveValues}
+                  onToggleInput={handleToggleInput}
+                />
+                <div className="absolute bottom-4 right-4 flex items-center space-x-4">
+                  {feedback && (
+                    <div className={`px-4 py-2 rounded-lg text-white ${
+                      feedback.type === 'success' ? 'bg-green-600' :
+                      feedback.type === 'error' ? 'bg-red-600' : 'bg-blue-600'
+                    }`}>
+                      {feedback.message}
+                    </div>
+                  )}
+                  <button onClick={() => setupInitialCircuit()} className="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 rounded-lg font-semibold shadow-lg transition-colors">リセット</button>
+                  <button onClick={handleCheckAnswer} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg font-semibold shadow-lg transition-colors">答え合わせ</button>
+                   {feedback?.type === 'success' && currentPuzzleIndex < puzzles.length - 1 && (
+                    <button onClick={handleNextPuzzle} className="px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg font-semibold shadow-lg transition-colors animate-pulse">次のパズルへ</button>
+                  )}
+                </div>
+              </main>
+            </div>
+          </div>
+        );
+      };
+
+      // --- From index.tsx ---
+      const rootElement = document.getElementById('root');
+      if (!rootElement) {
+        throw new Error("Could not find root element to mount to");
+      }
+      const root = ReactDOM.createRoot(rootElement);
+      root.render(
+        <React.StrictMode>
+          <App />
+        </React.StrictMode>
+      );
+    </script>
+  <script type="module" src="/index.tsx"></script>
+</body>
+</html>
